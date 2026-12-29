@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+confidential_report.txt
+filled.png
+secret*.png
+gui.py.backup
+gui_glass_backup.py
+results_validation.png
