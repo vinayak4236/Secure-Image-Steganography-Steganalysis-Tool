@@ -1,165 +1,158 @@
-# Secure Message Hiding in Images Using LSB Steganography
+# Secure Image Steganography and Steganalysis
 
-**Course:** Information and Network Security
-**Idea:** Hide a secret text message **or any file** (PDF, document, image, zip) inside an
-ordinary-looking picture. The picture looks identical to the original, but the hidden
-data can be extracted later, with its original file name restored.
+A Python application for hiding text or files inside images using least
+significant bit (LSB) steganography. It includes a desktop interface, a
+command-line tool, image comparison, and basic hidden-data analysis.
 
-For step-by-step Windows setup and usage, see [RUN_INSTRUCTIONS.md](./RUN_INSTRUCTIONS.md).
+> **Security note:** The optional key controls where data is embedded and
+> provides scrambling; it is not encryption. Encrypt sensitive content
+> separately before hiding it.
 
-**Features**
-1. Hide and reveal **text** (any language, emoji) or **any file**
-2. **Secret key:** the bits are scattered over random pixels chosen from the key
-3. **Compression** (zlib) so bigger files fit, and a **CRC32 integrity check** so corrupted data or a wrong key is always caught
-4. **Safe saving:** extracted files never overwrite existing files, and dangerous names like `../../x` are neutralised
-5. **Difference map:** shows exactly which pixels were changed
-6. **Detection:** finds un-keyed hidden data and runs a statistical (chi-square) test
-7. Desktop GUI, command-line tool, and 32 automatic tests
+## Features
 
----
+- Hide UTF-8 text or files inside RGB images.
+- Optionally distribute embedded data across the image using a secret key.
+- Compress data when compression reduces its size.
+- Verify extracted payloads with a CRC32 integrity check.
+- Save extracted files with sanitized names without overwriting existing files.
+- Compare an original image with a stego image and create a difference map.
+- Inspect images for unkeyed payload markers and statistical indicators.
+- Use the application through a Tkinter desktop GUI or the command line.
 
-## 1. Setup (one time)
+## Requirements
 
+- Python 3.8 or newer
+- Pillow
+- Tkinter for the desktop application (included with most standard Windows
+  Python installers)
+
+## Installation
+
+Clone the repository and enter its directory:
+
+```powershell
+git clone https://github.com/vinayak4236/Secure-Image-Steganography-Steganalysis-Tool.git
+cd Secure-Image-Steganography-Steganalysis-Tool
 ```
-pip install pillow
+
+Install the dependency:
+
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-Python 3.8 or newer. The GUI also needs `tkinter` (included in the normal python.org installer).
+On Windows, if `python` is not recognized, use `py` instead.
 
-## 2. Create the demo files (one time)
+For more detailed Windows instructions, see
+[RUN_INSTRUCTIONS.md](RUN_INSTRUCTIONS.md).
 
-```
-python make_sample.py
-```
+## Run the desktop application
 
-| File | What it is |
-|---|---|
-| `cover.png` | Original picture, nothing hidden |
-| `secret.png` | Text hidden, **no key** |
-| `secret_keyed.png` | Text hidden, **key = stego123** |
-| `confidential_report.txt` | A sample document |
-| `secret_file.png` | The document hidden inside the picture, **key = stego123** |
-| `filled.png` | Filled to capacity (key = stego123), for the detection demo |
-
-## 3. Run it
-
-**Desktop GUI**
-
-```
+```powershell
 python gui.py
 ```
 
-- **Hide:** choose the cover image, choose "A text message" or "A file", optional secret key, save as PNG. For files it tells you whether the file fits. Afterwards it offers the difference map.
-- **Reveal:** choose the PNG and enter the key if one was used. Text is shown; when a hidden file is found, click **Download revealed file** and choose where to save it.
-- **Analyze:** "Detect hidden data", or "Compare with original" (shows the difference map).
+The application has three tabs:
 
-**Command line**
+- **Hide** — select a cover image, enter a message or choose a file, optionally
+  enter a key, then save the stego image as PNG.
+- **Reveal** — select a stego PNG and enter the same key if one was used. Text
+  is displayed in the app; recovered files can be downloaded.
+- **Analyze** — run hidden-data checks or compare a stego image with its
+  original.
 
-```
+Keep the output in PNG format. JPEG compression, resizing, or editing can
+destroy the embedded data.
+
+## Command-line usage
+
+Check the capacity of an image:
+
+```powershell
 python stego.py capacity -i cover.png
-python stego.py hide    -i cover.png -o mine.png -m "Meet at the library at 5 PM"
-python stego.py hide    -i cover.png -o mine_file.png -f confidential_report.txt -p mykey
-python stego.py reveal  -i mine.png
-python stego.py reveal  -i mine_file.png -p mykey -d restored_files
-python stego.py compare -a cover.png -b mine_file.png -d diff.png
-python stego.py detect  -i secret.png
 ```
 
-`-p` is the secret key (optional). `-d` on `reveal` is the folder where a hidden file is saved.
-If `python` is not recognised, use `py` instead.
+Hide and reveal a text message:
 
-**Run the tests**
-
+```powershell
+python stego.py hide -i cover.png -o message.png -m "A secret message" -p mykey
+python stego.py reveal -i message.png -p mykey
 ```
+
+Hide a file and extract it:
+
+```powershell
+python stego.py hide -i cover.png -o document.png -f report.pdf -p mykey
+python stego.py reveal -i document.png -p mykey -d restored_files
+```
+
+Compare images or inspect an image:
+
+```powershell
+python stego.py compare -a cover.png -b message.png -d difference.png
+python stego.py detect -i message.png
+```
+
+The `-p` option is optional. Use the same key when revealing data that was
+hidden with a key. The `-d` option selects the output directory for an
+extracted file.
+
+## Create sample files
+
+Generate the project's demonstration images and sample document:
+
+```powershell
+python make_sample.py
+```
+
+The script recreates its sample outputs in the project directory.
+
+## Run the tests
+
+```powershell
 python test_stego.py
 ```
 
-## 4. Files
+The test suite covers text and file round trips, keyed embedding, capacity,
+compression, corruption handling, safe filenames, image comparison, detection,
+and command-line behavior.
+
+## How it works
+
+Each RGB color channel is an 8-bit value. LSB embedding stores one payload bit
+in the least significant bit of a channel, changing that channel by at most one.
+The payload contains a format marker, metadata, the data, and a CRC32 check.
+Data is compressed only when that makes it smaller. With a key, the embedding
+positions are selected in a deterministic, key-dependent order.
+
+The guaranteed payload capacity is approximately:
+
+```text
+floor(width × height × 3 / 8) − payload overhead − filename bytes
+```
+
+Compression may allow larger input files to fit. PNG preserves the pixel values
+required for extraction; lossy formats such as JPEG do not.
+
+## Limitations and security considerations
+
+- LSB steganography is fragile: image editing, resizing, and lossy
+  recompression may destroy the hidden data.
+- CRC32 detects accidental corruption but is not a cryptographic authenticity
+  mechanism.
+- The key-based scrambling and XOR whitening are not strong encryption. Encrypt
+  confidential content with a vetted encryption tool before embedding it.
+- Detection is heuristic. Marker checks cover unkeyed payloads; statistical
+  tests can flag some heavily modified images but cannot reliably detect every
+  hidden message.
+- Capacity depends on image dimensions and payload size.
+
+## Project structure
 
 | File | Purpose |
-|---|---|
-| `stego.py` | Core logic and command-line tool |
-| `gui.py` | tkinter window with three tabs (Hide, Reveal, Analyze) |
-| `make_sample.py` | Creates the demo files |
-| `test_stego.py` | 32 automatic tests |
-| `RUN_INSTRUCTIONS.md` | Windows setup and run instructions |
-
-## 5. How it works
-
-Every pixel has three colour values (Red, Green, Blue), each from 0 to 255 (8 bits).
-The **last bit** (least significant bit) changes the colour by at most 1, which the eye cannot see.
-
-Example: the red value 150 is `10010110`. To hide the bit `1`, it becomes `10010111` = 151.
-
-**Hiding**
-1. Read the data (text as UTF-8, or the file's bytes) and the file name.
-2. Compress it with zlib, but only if that makes it smaller.
-3. Build the payload:
-
-   `"STG2"` | flags | name length | stored length | name | data | CRC32
-
-   The flags say "this is a file" and "this is compressed". The CRC32 is a checksum of everything after the marker.
-4. XOR the payload with a keystream (made from SHA-256) so the hidden bits look like random noise.
-5. Choose where each bit goes:
-   - **No key:** pixels in order, starting at the top-left.
-   - **With key:** a random order made from the key (a Fisher-Yates shuffle driven by SHA-256). The same key always gives the same order.
-6. Replace the last bit of each chosen colour value with one payload bit.
-7. Save as **PNG** (lossless).
-
-**Revealing:** follow the same positions, read the bits, undo the XOR, check the `"STG2"` marker, read the lengths, read the rest, **verify the CRC32**, decompress, and restore the text or the file with its name. A wrong key gives wrong positions, so the marker does not match and the program says nothing was found. It looks exactly like an image with no hidden data.
-
-**Capacity** = (width x height x 3) / 8 bytes, minus 15 bytes of header and the file name. An 800 x 600 image holds 179,985 bytes guaranteed, and more if the data compresses (text compresses well; zip and jpg files do not).
-
-**Detection**
-- *Marker check:* un-keyed hidden data is found for certain.
-- *Chi-square test:* in a normal image, the counts of colour values 2k and 2k+1 differ. Embedding random-looking bits makes them almost equal. The test gives a p value: about 0 for a normal image, clearly higher for an image filled with hidden data.
-- *Limit:* a short message changes too few values to be seen statistically. That is why LSB steganography is hard to detect, and why the key adds protection.
-
-## 6. Real-world uses
-
-- **Private file transfer:** a confidential document travels inside a harmless-looking picture, and only someone with the key can get it out.
-- **Digital watermarking:** an owner's ID or copyright note is hidden in an image to prove ownership.
-- **Covert communication and data hiding:** the existence of the message is hidden, not just its content.
-- **Forensics and security awareness:** the detection tool shows how investigators look for such images.
-
-## 7. Demo plan (4 to 5 minutes)
-
-1. Show `cover.png` and `secret.png` side by side. They look the same.
-2. `python stego.py reveal -i secret.png` shows the hidden text.
-3. `python stego.py reveal -i secret_keyed.png` fails. Add `-p stego123` and it works.
-4. **Hide a file (live):** `python stego.py hide -i cover.png -o demo.png -f confidential_report.txt -p mykey`, then `python stego.py reveal -i demo.png -p mykey -d restored`. Open the `restored` folder to show the file is back with its name.
-5. `python stego.py compare -a cover.png -b secret_file.png -d diff.png`, then open `diff.png`: red dots scattered over the whole image, each colour changed by 1.
-6. **Detection:** run `detect` on `secret.png` (found) and `filled.png` (suspicious).
-7. (Optional) Save a stego image as JPG, then try to reveal. It fails, which shows why PNG is required.
-
-You can do steps 1 to 6 in the GUI with `python gui.py`.
-
-## 8. Presentation outline
-
-1. **Title and problem:** encryption protects the content, but people can still see that a secret exists. Steganography hides the existence itself.
-2. **Steganography vs cryptography.**
-3. **LSB technique:** the 150 to 151 example.
-4. **Architecture:** Cover image + data (+ key) -> Hide module -> Stego image -> Reveal module -> Data.
-5. **Payload format:** marker, flags, lengths, name, data, CRC32.
-6. **Secret key and scattering:** SHA-256 driven shuffle.
-7. **Compression and integrity check.**
-8. **Real-world uses.**
-9. **Demo.**
-10. **Results:** largest change 1/255, PSNR above 40 dB (about 86 dB in the demo), difference map.
-11. **Detection (steganalysis):** marker and chi-square test, and why short messages are hard to detect.
-12. **Limitations and future work:** JPEG or resizing destroys the data; limited capacity; the XOR scrambling is not strong encryption, so encrypt first for real secrecy; audio and video hiding.
-13. **Conclusion.**
-
-## 9. Possible viva questions
-
-- **Why PNG and not JPG?** JPG is lossy and changes pixel values, so the hidden bits are lost. PNG is lossless.
-- **Why does the image look the same?** Only the last bit changes, so each colour value moves by at most 1 out of 255.
-- **How does it know where the data ends?** The length stored in the header.
-- **What is the CRC32 for?** It detects corrupted data (or a wrong key) so the program never hands out garbage.
-- **Why compress?** Smaller payload, so bigger files fit and fewer pixels change. It is only used when it really makes the data smaller.
-- **How does the secret key work?** The key seeds a SHA-256 based shuffle that decides which colour values hold the bits. Without the key the positions are unknown.
-- **What if the key is wrong?** The marker does not match, so you get "No hidden data found". It looks the same as an image with nothing hidden.
-- **Is the XOR step encryption?** It makes the hidden bits look random so statistics cannot easily spot them. It is not strong encryption. For real secrecy, encrypt the file first.
-- **How do you stop a hidden file from damaging the computer?** File names are cleaned (no folders, no illegal characters), existing files are never overwritten, and the unpacked size is limited.
-- **How much can an image hold?** 3 bits per pixel (one per R, G, B), so width x height x 3 / 8 bytes.
-- **Can it be detected?** A full image can be flagged by the chi-square test; short keyed data cannot.
+| --- | --- |
+| `gui.py` | Tkinter desktop application |
+| `stego.py` | Steganography logic and command-line interface |
+| `make_sample.py` | Generates demonstration files |
+| `test_stego.py` | Automated test suite |
+| `RUN_INSTRUCTIONS.md` | Detailed Windows setup and usage guide |
